@@ -37,7 +37,7 @@ The integration global setup refuses to run if `DATABASE_URL_TEST` equals `DATAB
 | `payroll-engine.test.ts` (12) | Gross, net and employer-cost reconciliation; rule-version tagging; proration with warning; unpaid leave and absence at basic ÷ 26 (with and without the setting); cap at basic; overtime by multiplier and its wage-base flags; bonus as additional remuneration (K1 and Kt split); voluntary EPF rate; EIS exemption; zakat; negative-net warning. |
 | `attendance-calc.test.ts` (15) | Malaysia-time shift windows; overnight shifts; absent, present, late (grace) and open records; early leave and half day; half-day leave; overtime minimum; rest-day and public-holiday overtime; reversed clock times; Employment Act multipliers. |
 
-### Integration (real PostgreSQL)
+### Integration (real SQLite database, `DATABASE_URL_TEST`)
 
 | File | Covers |
 |---|---|

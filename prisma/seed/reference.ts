@@ -22,7 +22,10 @@ export async function seedReference() {
   for (const [key, def] of Object.entries(SYSTEM_ROLES)) {
     const role = await db.role.upsert({ where: { key }, create: { key, name: def.name, description: def.description, isSystem: true }, update: { name: def.name, description: def.description, isSystem: true } });
     // System roles always receive their catalogue permissions (new ones added in upgrades included).
-    await db.rolePermission.createMany({ data: [...new Set(def.permissions)].map((k) => ({ roleId: role.id, permissionId: permId.get(k)! })), skipDuplicates: true });
+    // (SQLite has no skipDuplicates, so insert only the ones the role doesn't have yet.)
+    const existing = new Set((await db.rolePermission.findMany({ where: { roleId: role.id }, select: { permissionId: true } })).map((rp) => rp.permissionId));
+    const missing = [...new Set(def.permissions)].map((k) => permId.get(k)!).filter((id) => !existing.has(id));
+    if (missing.length) await db.rolePermission.createMany({ data: missing.map((permissionId) => ({ roleId: role.id, permissionId })) });
   }
 
   // Company

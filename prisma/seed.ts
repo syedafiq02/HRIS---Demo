@@ -63,8 +63,20 @@ async function assertSafeToReset() {
 }
 
 async function reset() {
-  const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  if (tables.length) await db.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+  await db.$transaction(
+    async (tx) => {
+      // Foreign keys are checked at commit, when every table is empty, so delete order doesn't matter.
+      await tx.$executeRawUnsafe("PRAGMA defer_foreign_keys = ON");
+      const tables = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations'`;
+      // The audit log is append-only (triggers). Lift that for the reset only; restored below in the same transaction.
+      const auditTriggers = await tx.$queryRaw<{ name: string; sql: string }[]>`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'audit_logs'`;
+      for (const t of auditTriggers) await tx.$executeRawUnsafe(`DROP TRIGGER "${t.name}"`);
+      await tx.$executeRawUnsafe(`DELETE FROM "audit_logs"`);
+      for (const t of tables) if (t.name !== "audit_logs") await tx.$executeRawUnsafe(`DELETE FROM "${t.name}"`);
+      for (const t of auditTriggers) await tx.$executeRawUnsafe(t.sql);
+    },
+    { timeout: 120_000 },
+  );
 }
 
 async function chunked<T>(rows: T[], size: number, fn: (chunk: T[]) => Promise<unknown>) {
@@ -946,4 +958,9 @@ main()
     console.error(e);
     process.exitCode = 1;
   })
-  .finally(() => db.$disconnect());
+  .finally(async () => {
+    await db.$disconnect();
+    // Exit explicitly: letting the event loop drain after closing a libSQL client that ran many
+    // transactions can crash the native driver on Windows (0xC0000005) after the work is done.
+    process.exit(process.exitCode ?? 0);
+  });

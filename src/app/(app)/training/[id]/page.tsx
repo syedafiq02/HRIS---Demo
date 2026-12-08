@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
+import { jsonStringArray } from "@/lib/json-array";
 import { requirePagePermission, can } from "@/server/auth/current";
 import { assertUuidParam, loadOr404 } from "@/server/page";
 import { getProgramme } from "@/server/services/training";
@@ -46,7 +47,7 @@ export default async function ProgrammePage({ params }: PageProps<"/training/[id
                 categories={categories.map((c) => ({ value: c.id, label: c.name }))}
                 programme={{
                   id: p.id, title: p.title, categoryId: p.categoryId, description: p.description, provider: p.provider ?? "", trainer: p.trainer ?? "", mode: p.mode, location: p.location ?? "",
-                  startDate: fromDbDate(p.startDate), endDate: fromDbDate(p.endDate), durationHours: Number(p.durationHours), capacity: p.capacity, cost: Number(p.cost), skills: p.skills.join(", "),
+                  startDate: fromDbDate(p.startDate), endDate: fromDbDate(p.endDate), durationHours: Number(p.durationHours), capacity: p.capacity, cost: Number(p.cost), skills: jsonStringArray(p.skills).join(", "),
                   isMandatory: p.isMandatory, hrdfClaimable: p.hrdfClaimable, status: p.status,
                 }}
               />
@@ -59,9 +60,9 @@ export default async function ProgrammePage({ params }: PageProps<"/training/[id
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Section title="About" className="lg:col-span-2">
           <p className="text-sm whitespace-pre-line">{p.description}</p>
-          {p.skills.length > 0 && (
+          {jsonStringArray(p.skills).length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {p.skills.map((s) => <span key={s} className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs text-blue-800">{s}</span>)}
+              {jsonStringArray(p.skills).map((s) => <span key={s} className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs text-blue-800">{s}</span>)}
             </div>
           )}
         </Section>

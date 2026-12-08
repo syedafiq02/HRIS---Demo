@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 
 /**
- * Fixed-window rate limiter backed by PostgreSQL so it holds across multiple app instances.
+ * Fixed-window rate limiter backed by the database so it holds across multiple app instances.
  * Returns whether the call is allowed and when the window resets.
  */
 export async function consumeRateLimit(
@@ -9,15 +9,23 @@ export async function consumeRateLimit(
   limit: number,
   windowSeconds: number,
 ): Promise<{ allowed: boolean; remaining: number; resetAt: Date }> {
-  const rows = await db.$queryRaw<{ count: number; reset_at: Date }[]>`
-    INSERT INTO rate_limit_buckets (key, count, reset_at)
-    VALUES (${key}, 1, now() + make_interval(secs => ${windowSeconds}))
-    ON CONFLICT (key) DO UPDATE SET
-      count = CASE WHEN rate_limit_buckets.reset_at <= now() THEN 1 ELSE rate_limit_buckets.count + 1 END,
-      reset_at = CASE WHEN rate_limit_buckets.reset_at <= now() THEN EXCLUDED.reset_at ELSE rate_limit_buckets.reset_at END
-    RETURNING count, reset_at`;
-  const row = rows[0];
-  return { allowed: row.count <= limit, remaining: Math.max(0, limit - row.count), resetAt: row.reset_at };
+  // Upsert-then-read in one transaction. SQLite serialises writers, so concurrent
+  // calls for the same key can't both read a stale count.
+  const row = await db.$transaction(async (tx) => {
+    const now = new Date();
+    const freshResetAt = new Date(now.getTime() + windowSeconds * 1000);
+    const bucket = await tx.rateLimitBucket.upsert({
+      where: { key },
+      create: { key, count: 1, resetAt: freshResetAt },
+      update: { count: { increment: 1 } },
+    });
+    if (bucket.resetAt <= now) {
+      // The window has expired: start a new one.
+      return tx.rateLimitBucket.update({ where: { key }, data: { count: 1, resetAt: freshResetAt } });
+    }
+    return bucket;
+  });
+  return { allowed: row.count <= limit, remaining: Math.max(0, limit - row.count), resetAt: row.resetAt };
 }
 
 export async function resetRateLimit(key: string): Promise<void> {

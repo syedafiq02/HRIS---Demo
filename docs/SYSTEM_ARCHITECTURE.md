@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-PeopleHub is a single Next.js 16 application, a modular monolith, backed by PostgreSQL. UI, server actions, route handlers and domain services run in one Node.js process. Business rules live in plain TypeScript services that take an explicit authorisation context, so they are independent of the UI and directly testable.
+PeopleHub is a single Next.js 16 application, a modular monolith, backed by SQLite (a local file, or Turso/libSQL in production). UI, server actions, route handlers and domain services run in one Node.js process. Business rules live in plain TypeScript services that take an explicit authorisation context, so they are independent of the UI and directly testable.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
     AU[Auth, RBAC and scope]
     AD[Audit and notifications]
   end
-  SV --> DB[(PostgreSQL)]
+  SV --> DB[(SQLite / Turso)]
   SV --> FS[(Encrypted file store)]
   PX --> RSC & SA & RH
   RSC & SA & RH --> AU --> SV --> EN
@@ -90,7 +90,7 @@ src/
     pdf/, export/       PDF writer, payslip PDF, report XLSX/PDF
 tests/
   unit/                 statutory, payroll engine, attendance calculator
-  integration/          services against a real PostgreSQL test database
+  integration/          services against a real SQLite test database
   e2e/                  Playwright browser tests
 ```
 
@@ -98,7 +98,7 @@ tests/
 
 | Decision | Reason |
 |---|---|
-| Server-side sessions in PostgreSQL (hashed tokens), not JWT | Immediate revocation (logout everywhere, deactivation, password reset), idle timeout, session list. |
+| Server-side sessions in the database (hashed tokens), not JWT | Immediate revocation (logout everywhere, deactivation, password reset), idle timeout, session list. |
 | Permissions, not role names, in code | Roles are editable bundles. Every check names a permission such as `payroll.approve`. |
 | Services take an `AuthContext` | Authorisation lives next to the data access it protects; it is testable without HTTP. |
 | Cache Components disabled; dynamic rendering | Nearly every page is per-user and confidential; no session-derived data is cached on the server. |
@@ -106,7 +106,7 @@ tests/
 | Versioned statutory parameters as data | Legislative changes become new effective-dated versions; historical payroll keeps its version. |
 | Immutable payroll snapshots | Each payroll item stores its inputs, calculation and employee snapshot. Payslips never change when master data changes. |
 | UTC instants, MYT business dates | `@db.Date` for business dates; helpers in `src/lib/time.ts` convert with `Asia/Kuala_Lumpur`. |
-| Database-level constraints | Check constraints, a leave-overlap exclusion constraint and an audit immutability trigger back up service rules. |
+| Database-level constraints | Business-rule triggers (SQLite's equivalent of check constraints), a leave-overlap trigger and audit immutability triggers back up service rules. |
 | Standalone output + Docker | Small runtime image without dev dependencies; a separate `tools` stage for migrations and bootstrap. |
 
 ## 6. Next.js 16 conventions used

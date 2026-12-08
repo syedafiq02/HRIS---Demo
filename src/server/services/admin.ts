@@ -39,7 +39,7 @@ export async function listUsers(ctx: AuthContext, f: { q?: string; roleId?: stri
     deletedAt: null,
     ...(f.status === "active" ? { isActive: true } : f.status === "inactive" ? { isActive: false } : f.status === "locked" ? { lockedUntil: { gt: new Date() } } : {}),
     ...(f.roleId ? { roles: { some: { roleId: f.roleId } } } : {}),
-    ...(f.q ? { OR: [{ name: { contains: f.q, mode: "insensitive" } }, { email: { contains: f.q, mode: "insensitive" } }] } : {}),
+    ...(f.q ? { OR: [{ name: { contains: f.q } }, { email: { contains: f.q } }] } : {}),
   };
   const [rows, total] = await Promise.all([
     db.user.findMany({
@@ -155,7 +155,7 @@ export async function listAuditLogs(ctx: AuthContext, f: { category?: string; q?
     ...(f.entityType ? { entityType: f.entityType } : {}),
     ...(f.actorId ? { actorUserId: f.actorId } : {}),
     ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00+08:00`) } : {}), ...(f.to ? { lte: new Date(`${f.to}T23:59:59+08:00`) } : {}) } } : {}),
-    ...(f.q ? { OR: [{ summary: { contains: f.q, mode: "insensitive" } }, { action: { contains: f.q, mode: "insensitive" } }] } : {}),
+    ...(f.q ? { OR: [{ summary: { contains: f.q } }, { action: { contains: f.q } }] } : {}),
   };
   const [rows, total] = await Promise.all([
     db.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (f.page - 1) * f.pageSize, take: f.pageSize, include: { actor: { select: { name: true, email: true } } } }),

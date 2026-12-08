@@ -52,10 +52,10 @@ export async function listEmployees(ctx: AuthContext, f: EmployeeListFilters) {
     ...(f.q
       ? {
           OR: [
-            { firstName: { contains: f.q, mode: "insensitive" } },
-            { lastName: { contains: f.q, mode: "insensitive" } },
-            { employeeNo: { contains: f.q, mode: "insensitive" } },
-            { workEmail: { contains: f.q, mode: "insensitive" } },
+            { firstName: { contains: f.q } },
+            { lastName: { contains: f.q } },
+            { employeeNo: { contains: f.q } },
+            { workEmail: { contains: f.q } },
           ],
         }
       : {}),
@@ -167,11 +167,15 @@ export async function revealSensitive(ctx: AuthContext, employeeId: string, fiel
  * Legacy `TTR-0001` numbers (earlier releases) are taken into account so numbering never collides.
  */
 async function nextEmployeeNo(tx: Tx): Promise<string> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(4242001)`;
-  const rows = await tx.$queryRaw<{ max: number | null }[]>`
-    SELECT MAX(CAST(SUBSTRING(employee_no FROM '([0-9]+)$') AS INTEGER)) AS max FROM employees WHERE employee_no ~ '^TTR-(EMP-)?[0-9]+$'`;
-  const n = (rows[0]?.max ?? 0) + 1;
-  return `TTR-EMP-${String(n).padStart(4, "0")}`;
+  // Take SQLite's write lock before reading, so concurrent hires can't pick the same number.
+  await tx.$executeRaw`UPDATE employees SET id = id WHERE id = ''`;
+  const rows = await tx.employee.findMany({ where: { employeeNo: { startsWith: "TTR-" } }, select: { employeeNo: true } });
+  let max = 0;
+  for (const { employeeNo } of rows) {
+    const m = /^TTR-(?:EMP-)?([0-9]+)$/.exec(employeeNo);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `TTR-EMP-${String(max + 1).padStart(4, "0")}`;
 }
 
 function sensitiveColumns(input: { icNumber?: string | null; passportNo?: string | null; taxNumber?: string | null }) {

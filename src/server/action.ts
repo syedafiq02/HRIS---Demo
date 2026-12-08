@@ -60,12 +60,15 @@ export function toSafeMessage(err: unknown): string {
   if (err instanceof DomainError) return err.message;
   if (err instanceof z.ZodError) return err.issues[0]?.message ?? "Invalid input.";
   const e = err as { code?: string; meta?: { target?: unknown; driverAdapterError?: { cause?: { originalCode?: string; constraint?: { index?: string } } } }; message?: string };
-  const pgCode = e?.meta?.driverAdapterError?.cause?.originalCode;
   if (e?.code === "P2002") return "A record with the same unique value already exists.";
   if (e?.code === "P2003") return "This change refers to a record that does not exist or is still in use.";
   if (e?.code === "P2025") return "The record was not found or has already been changed.";
-  if (pgCode === "23P01" || e?.message?.includes("leave_no_overlap_excl")) return "This leave overlaps with another pending or approved leave application.";
-  if (pgCode === "23514") return "The data violates a business rule. Please review the values.";
+  // Business-rule triggers abort with the constraint's name (prisma/migrations/*_business_constraints).
+  const msg = e?.message ?? "";
+  if (msg.includes("leave_no_overlap_excl")) return "This leave overlaps with another pending or approved leave application.";
+  if (/\b\w+_chk\b/.test(msg)) return "The data violates a business rule. Please review the values.";
+  // Another request held SQLite's write lock for too long.
+  if (/SQLITE_BUSY|database is locked/i.test(msg)) return "The system is busy. Please try again in a moment.";
   // Unexpected: log server-side with detail, return a generic message.
   console.error("[action] unexpected error", err);
   return "Something went wrong while processing your request. Please try again.";

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { db } from "@/lib/db";
+import { jsonStringArray } from "@/lib/json-array";
 import { DomainError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { fromDbDate, todayISO, toDbDate } from "@/lib/time";
 import type { Prisma } from "@/generated/prisma/client";
@@ -56,7 +57,7 @@ export async function selfRegister(ctx: AuthContext, programmeId: string) {
   assertCan(ctx, "training.self");
   const employeeId = assertEmployeeLinked(ctx);
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM training_programmes WHERE id = ${programmeId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`UPDATE training_programmes SET id = id WHERE id = ${programmeId}`; // take the write lock first (like FOR UPDATE)
     const p = await tx.trainingProgramme.findUnique({ where: { id: programmeId } });
     if (!p) throw new NotFoundError("Programme");
     if (p.status !== "OPEN") throw new DomainError("Registration for this programme is not open.");
@@ -81,7 +82,7 @@ export async function assignParticipants(ctx: AuthContext, input: z.infer<typeof
     if (input.employeeIds.some((id) => !team.includes(id))) throw new ForbiddenError("You can only assign training to your team.");
   }
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM training_programmes WHERE id = ${input.programmeId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`UPDATE training_programmes SET id = id WHERE id = ${input.programmeId}`; // take the write lock first (like FOR UPDATE)
     const p = await tx.trainingProgramme.findUniqueOrThrow({ where: { id: input.programmeId } });
     if (["COMPLETED", "CANCELLED"].includes(p.status)) throw new DomainError("This programme is closed.");
     let taken = await tx.trainingEnrollment.count({ where: { programmeId: p.id, status: { in: [...SEAT_TAKING] } } });
@@ -137,7 +138,7 @@ export async function completeEnrollment(ctx: AuthContext, input: z.infer<typeof
     if (["CANCELLED", "WAITLISTED"].includes(e.status)) throw new DomainError("This participant is not confirmed.");
     await tx.trainingEnrollment.update({ where: { id: e.id }, data: { status: input.status, score: input.score ?? null, feedback: input.feedback, completedAt: input.status === "COMPLETED" ? new Date() : null } });
     if (input.status === "COMPLETED") {
-      for (const skill of e.programme.skills) {
+      for (const skill of jsonStringArray(e.programme.skills)) {
         const cur = await tx.employeeSkill.findUnique({ where: { employeeId_skill: { employeeId: e.employeeId, skill } } });
         await tx.employeeSkill.upsert({
           where: { employeeId_skill: { employeeId: e.employeeId, skill } },
@@ -170,7 +171,7 @@ export async function addCertificate(ctx: AuthContext, input: z.infer<typeof cer
 
 export async function listProgrammes(f: { status?: string; q?: string } = {}) {
   const rows = await db.trainingProgramme.findMany({
-    where: { ...(f.status ? { status: f.status as Prisma.TrainingProgrammeWhereInput["status"] } : {}), ...(f.q ? { title: { contains: f.q, mode: "insensitive" } } : {}) },
+    where: { ...(f.status ? { status: f.status as Prisma.TrainingProgrammeWhereInput["status"] } : {}), ...(f.q ? { title: { contains: f.q } } : {}) },
     orderBy: { startDate: "desc" },
     include: { category: { select: { name: true } }, enrollments: { select: { status: true } } },
   });

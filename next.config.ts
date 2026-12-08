@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Dev logs would otherwise print server-action arguments (passwords, IC numbers).
   logging: { serverFunctions: false },
-  serverExternalPackages: ["exceljs", "pdf-lib", "bcryptjs", "pg"],
+  serverExternalPackages: ["exceljs", "pdf-lib", "bcryptjs", "@libsql/client", "libsql"],
   experimental: {
     authInterrupts: true,
     serverActions: {

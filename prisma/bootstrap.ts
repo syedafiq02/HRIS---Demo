@@ -56,4 +56,8 @@ main()
     console.error(e);
     process.exitCode = 1;
   })
-  .finally(() => db.$disconnect());
+  .finally(async () => {
+    await db.$disconnect();
+    // Exit explicitly (see prisma/seed.ts): avoids a native libSQL crash on Windows at shutdown.
+    process.exit(process.exitCode ?? 0);
+  });

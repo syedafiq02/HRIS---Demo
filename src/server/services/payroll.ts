@@ -400,7 +400,7 @@ export async function recalculateRun(ctx: AuthContext, runId: string) {
   assertCan(ctx, "payroll.process");
   return db.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT 1 FROM payroll_runs WHERE id = ${runId}::uuid FOR UPDATE`;
+      await tx.$executeRaw`UPDATE payroll_runs SET id = id WHERE id = ${runId}`; // take the write lock first (like FOR UPDATE)
       const run = await tx.payrollRun.findUnique({ where: { id: runId } });
       if (!run) throw new NotFoundError("Payroll run");
       if (run.status !== "DRAFT" || run.type !== "REGULAR") throw new DomainError("Only draft payroll runs can be recalculated.");
@@ -469,7 +469,7 @@ export async function deleteYtdOpening(ctx: AuthContext, id: string) {
 // ─────────────────────────── Workflow ───────────────────────────
 
 async function lockRun(tx: Tx, runId: string) {
-  await tx.$executeRaw`SELECT 1 FROM payroll_runs WHERE id = ${runId}::uuid FOR UPDATE`;
+  await tx.$executeRaw`UPDATE payroll_runs SET id = id WHERE id = ${runId}`; // take the write lock first (like FOR UPDATE)
   const run = await tx.payrollRun.findUnique({ where: { id: runId }, include: { period: true } });
   if (!run) throw new NotFoundError("Payroll run");
   return run;

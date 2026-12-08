@@ -3,6 +3,8 @@ import Link from "next/link";
 import { CalendarDays, Clock, Tags } from "lucide-react";
 import { forbidden } from "next/navigation";
 import { requirePagePermission, can } from "@/server/auth/current";
+import { jsonStringArray } from "@/lib/json-array";
+import type { EmploymentType } from "@/generated/prisma/client";
 import { getCompany, getSetting } from "@/server/services/settings";
 import { listHolidaysForConfig, listLeaveTypesForConfig, listShiftsForConfig } from "@/server/services/config";
 import { EmptyState, PageHeader, Section, StatusBadge } from "@/components/app/ui-kit";
@@ -133,7 +135,7 @@ async function LeaveTab({ ctx }: { ctx: CurrentAuth }) {
                           <LeavePolicyDialog
                             leaveTypeId={t.id}
                             typeName={t.name}
-                            item={{ id: p.id, name: p.name, minServiceMonths: p.minServiceMonths, maxServiceMonths: p.maxServiceMonths, entitlementDays: Number(p.entitlementDays), carryForwardMaxDays: Number(p.carryForwardMaxDays), prorateFirstYear: p.prorateFirstYear, employmentTypes: p.employmentTypes, isActive: p.isActive }}
+                            item={{ id: p.id, name: p.name, minServiceMonths: p.minServiceMonths, maxServiceMonths: p.maxServiceMonths, entitlementDays: Number(p.entitlementDays), carryForwardMaxDays: Number(p.carryForwardMaxDays), prorateFirstYear: p.prorateFirstYear, employmentTypes: jsonStringArray<EmploymentType>(p.employmentTypes), isActive: p.isActive }}
                           />
                         </li>
                       ))}

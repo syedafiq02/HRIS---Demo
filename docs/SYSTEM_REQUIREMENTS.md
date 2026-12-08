@@ -7,10 +7,10 @@ Status key: **Done** = implemented and verified by tests or by in-app checks. **
 | Component | Requirement |
 |---|---|
 | Node.js | 22 LTS or newer (developed on 24) |
-| PostgreSQL | 15 or newer (uses `btree_gist` for the leave-overlap exclusion constraint) |
+| Database | SQLite via libSQL: a local file (single server) or a Turso database (several instances or serverless hosts). No database server to install. |
 | Browser | Current Chrome, Edge, Firefox or Safari; responsive down to mobile width |
 | Container (optional) | Docker 24+ with Compose v2 |
-| Server sizing (≈50–300 staff) | 2 vCPU, 2–4 GB RAM for the app; PostgreSQL with 2 GB RAM; storage for uploads |
+| Server sizing (≈50–300 staff) | 2 vCPU, 2–4 GB RAM for the app; storage for the database file and uploads |
 
 ## 2. Functional requirements
 
@@ -122,4 +122,4 @@ Status key: **Done** = implemented and verified by tests or by in-app checks. **
 | NFR-7 | Times stored in UTC; business dates in Asia/Kuala_Lumpur | Done |
 | NFR-8 | Container image; health endpoint | Done (image files written; Docker build not run in the development environment) |
 | NFR-9 | Automated tests: unit, integration and e2e | Done (94 Vitest + 15 Playwright) |
-| NFR-10 | Database integrity: check constraints, exclusion constraint, immutable audit trigger | Done |
+| NFR-10 | Database integrity: business-rule triggers, leave-overlap trigger, immutable audit trigger | Done |

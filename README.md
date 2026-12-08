@@ -37,7 +37,7 @@ TTR PeopleHub is the human resource information system (HRIS) for **TTraders Res
 
 - **Next.js 16.5** (App Router, Server Components, Server Actions), React 19, TypeScript in strict mode.
 - **Tailwind CSS 4**, shadcn/ui (Radix), Lucide icons, Recharts.
-- **PostgreSQL 15+** with **Prisma 7** (driver adapter `pg`) and SQL-level constraints and triggers.
+- **SQLite** (a local file, or [Turso](https://turso.tech) in production) with **Prisma 7** (driver adapter `libsql`) and SQL-level constraint triggers.
 - **Zod 4** validation shared by forms (React Hook Form) and server actions.
 - pdf-lib (payslip and report PDFs) and ExcelJS (XLSX export).
 - **Vitest** (unit and integration) and **Playwright** (end-to-end).
@@ -45,11 +45,11 @@ TTR PeopleHub is the human resource information system (HRIS) for **TTraders Res
 
 ## Quick start (local development)
 
-Prerequisites: Node.js 22 or newer (24 recommended) and PostgreSQL 15 or newer.
+Prerequisites: Node.js 22 or newer (24 recommended). No database server is needed: local development uses a SQLite file (`prisma/dev.db`).
 
 ```bash
 npm install
-cp .env.example .env          # then fill in DATABASE_URL and the three secrets (commands are in the file)
+cp .env.example .env          # then fill in the three secrets (commands are in the file); DATABASE_URL defaults to a local SQLite file
 # For local demo sign-in, also set ENABLE_DEMO_ACCOUNTS=true in .env
 npm run db:setup              # migrations, Prisma client, demo data (185 employees, 11 months of payroll; see docs/DEMO_DATA.md)
 npm run dev                   # http://localhost:3000  (use `npm run dev -- -p 3100` for another port)
@@ -85,7 +85,7 @@ Everything in it is fictional: the people, IC numbers (`YYMMDD-99-NNNN`), bank a
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` / `npm run typecheck` | ESLint and `tsc --noEmit` |
 | `npm run db:migrate` | Create and apply a migration (development) |
-| `npm run db:deploy` | Apply migrations (production) |
+| `npm run db:deploy` | Apply migrations to the database in `DATABASE_URL` (local file or Turso) |
 | `npm run db:seed` | Reset and load demo data (non-production only; `-- --force` if non-demo users exist) |
 | `npm run db:verify` | Validate the demo dataset (read-only, 17 checks) |
 | `npm run db:bootstrap` | Production reference data plus one Super Admin (idempotent) |
@@ -98,7 +98,7 @@ Everything in it is fictional: the people, IC numbers (`YYMMDD-99-NNNN`), bank a
 
 ```bash
 npm run test:unit          # pure calculation tests, no database needed
-npm run test:integration   # needs DATABASE_URL_TEST; that database is WIPED and re-seeded
+npm run test:integration   # uses DATABASE_URL_TEST (default file:./prisma/test.db); that database is WIPED and re-seeded
 npm run test:e2e           # needs the demo database and ENABLE_DEMO_ACCOUNTS=true; reuses or starts a dev server on :3100
 ```
 
@@ -107,8 +107,7 @@ Current results: **96 Vitest tests** (55 unit, 41 integration) and **15 Playwrig
 ## Production deployment
 
 ```bash
-cp .env.example .env               # set real secrets, POSTGRES_PASSWORD, APP_URL, BOOTSTRAP_ADMIN_*
-docker compose up -d db
+cp .env.example .env               # set real secrets, APP_URL, BOOTSTRAP_ADMIN_*
 docker compose run --rm migrate    # migrations + reference data + first Super Admin
 docker compose up -d app
 ```
@@ -118,7 +117,7 @@ Production checklist (full detail in [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_
 - `NODE_ENV=production` and `ENABLE_DEMO_ACCOUNTS=false`, and never load the demo seed.
 - Strong, unique `DATA_ENCRYPTION_KEY`, `DATA_HASH_KEY` and `SESSION_SECRET`, kept in a secret manager. **Back up the encryption key**: without it, encrypted data cannot be recovered.
 - HTTPS in front of the app; set `TRUST_PROXY=true` only behind your own proxy.
-- Persistent, backed-up volumes for PostgreSQL and `FILE_STORAGE_DIR`.
+- A backed-up database (the `data` volume, or a Turso database) and a persistent, backed-up `FILE_STORAGE_DIR`.
 - Verify every statutory rule version (Payroll → Statutory rules) before the first live payroll.
 - Remove `BOOTSTRAP_ADMIN_PASSWORD` from the environment after the first run.
 

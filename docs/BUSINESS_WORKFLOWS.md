@@ -21,7 +21,7 @@ stateDiagram-v2
 **Rules**
 
 - **Validation at application:**
-  - Leave cannot overlap another pending or approved application. A database exclusion constraint enforces this.
+  - Leave cannot overlap another pending or approved application. A database trigger enforces this.
   - It cannot span two calendar years.
   - Half days must be single-date.
   - The type must allow half days, and gender restrictions, minimum notice, the backdating limit, maximum consecutive days and attachment requirements all apply.

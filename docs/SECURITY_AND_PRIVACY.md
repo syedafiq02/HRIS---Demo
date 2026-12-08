@@ -79,7 +79,7 @@ Candidates' résumés are personal data too. Remove unsuccessful candidates per 
 1. Generate strong secrets and keep them in a secret manager. **Back up `DATA_ENCRYPTION_KEY` and `DATA_HASH_KEY` separately from database backups.** Losing them makes encrypted fields and files unrecoverable. Rotating them needs a re-encryption job, which is not included.
 2. Serve only over HTTPS. Set `TRUST_PROXY=true` only behind a proxy that overwrites `X-Forwarded-For`.
 3. Never load demo data in production. Keep `ENABLE_DEMO_ACCOUNTS=false`.
-4. Encrypted, tested backups of PostgreSQL and the upload volume.
+4. Encrypted, tested backups of the database and the upload volume.
 5. Restrict database network access to the application.
 6. Review the audit log, especially `SECURITY` events, and user and role assignments regularly.
 7. Remove bootstrap credentials from the environment after first use.

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/lib/db";
+import { jsonStringArray } from "@/lib/json-array";
 import { DomainError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { addDaysISO, daysBetweenInclusive, fromDbDate, type ISODate, monthsBetween, todayISO, toDbDate } from "@/lib/time";
 import type { LeaveStatus, LeaveType, Prisma } from "@/generated/prisma/client";
@@ -53,7 +54,7 @@ export async function ensureBalance(client: DbOrTx, employeeId: string, leaveTyp
     (p) =>
       service >= p.minServiceMonths &&
       (p.maxServiceMonths === null || service < p.maxServiceMonths) &&
-      (p.employmentTypes.length === 0 || p.employmentTypes.includes(employee.employmentType)),
+      (jsonStringArray(p.employmentTypes).length === 0 || jsonStringArray(p.employmentTypes).includes(employee.employmentType)),
   );
   let entitled = policy ? num(policy.entitlementDays) : 0;
   if (policy?.prorateFirstYear && join.slice(0, 4) === String(year)) {
@@ -131,7 +132,7 @@ export async function applyLeave(ctx: AuthContext, input: z.infer<typeof leaveAp
     const year = Number(input.startDate.slice(0, 4));
     if (type.hasBalance) {
       const bal = await ensureBalance(tx, employeeId, type.id, year);
-      await tx.$executeRaw`SELECT 1 FROM leave_balances WHERE id = ${bal.id}::uuid FOR UPDATE`;
+      await tx.$executeRaw`UPDATE leave_balances SET id = id WHERE id = ${bal.id}`; // take the write lock first (like FOR UPDATE)
       const fresh = await tx.leaveBalance.findUniqueOrThrow({ where: { id: bal.id } });
       if (!type.allowNegative && available(fresh) < days) {
         throw new DomainError(`Insufficient ${type.name} balance: ${available(fresh)} day(s) available, ${days} requested.`);
@@ -171,7 +172,7 @@ export async function applyLeave(ctx: AuthContext, input: z.infer<typeof leaveAp
 export async function decideLeave(ctx: AuthContext, id: string, approve: boolean, comment: string | null) {
   if (!approve && !comment) throw new DomainError("Please give a reason for rejecting.");
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM leave_requests WHERE id = ${id}::uuid FOR UPDATE`;
+    await tx.$executeRaw`UPDATE leave_requests SET id = id WHERE id = ${id}`; // take the write lock first (like FOR UPDATE)
     const req = await tx.leaveRequest.findUnique({ where: { id }, include: { leaveType: true, employee: { select: { firstName: true, lastName: true, managerId: true } } } });
     if (!req) throw new NotFoundError("Leave application");
     if (req.employeeId === ctx.employeeId) throw new ForbiddenError("You cannot approve your own leave.");
@@ -242,7 +243,7 @@ async function finaliseApproval(tx: Tx, requestId: string) {
 
 export async function cancelLeave(ctx: AuthContext, id: string, reason: string) {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM leave_requests WHERE id = ${id}::uuid FOR UPDATE`;
+    await tx.$executeRaw`UPDATE leave_requests SET id = id WHERE id = ${id}`; // take the write lock first (like FOR UPDATE)
     const req = await tx.leaveRequest.findUnique({ where: { id }, include: { leaveType: true, employee: { select: { firstName: true, lastName: true, managerId: true } } } });
     if (!req) throw new NotFoundError("Leave application");
     const isOwner = req.employeeId === ctx.employeeId;
@@ -314,7 +315,7 @@ export async function listLeaveRequests(
     ...(f.to ? { startDate: { lte: toDbDate(f.to) } } : {}),
     employee: {
       ...(f.departmentId ? { departmentId: f.departmentId } : {}),
-      ...(f.q ? { OR: [{ firstName: { contains: f.q, mode: "insensitive" } }, { lastName: { contains: f.q, mode: "insensitive" } }, { employeeNo: { contains: f.q, mode: "insensitive" } }] } : {}),
+      ...(f.q ? { OR: [{ firstName: { contains: f.q } }, { lastName: { contains: f.q } }, { employeeNo: { contains: f.q } }] } : {}),
     },
   };
   const [rows, total] = await Promise.all([

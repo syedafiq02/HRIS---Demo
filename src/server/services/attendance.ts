@@ -204,7 +204,7 @@ export async function listAttendance(
     employee: {
       deletedAt: null,
       ...(f.departmentId ? { departmentId: f.departmentId } : {}),
-      ...(f.q ? { OR: [{ firstName: { contains: f.q, mode: "insensitive" } }, { lastName: { contains: f.q, mode: "insensitive" } }, { employeeNo: { contains: f.q, mode: "insensitive" } }] } : {}),
+      ...(f.q ? { OR: [{ firstName: { contains: f.q } }, { lastName: { contains: f.q } }, { employeeNo: { contains: f.q } }] } : {}),
     },
   };
   const [rows, total] = await Promise.all([

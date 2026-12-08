@@ -51,7 +51,7 @@ export async function saveVacancy(ctx: AuthContext, input: z.infer<typeof vacanc
 
 export async function listVacancies(f: { status?: string; q?: string }) {
   return db.jobVacancy.findMany({
-    where: { ...(f.status ? { status: f.status as Prisma.JobVacancyWhereInput["status"] } : {}), ...(f.q ? { title: { contains: f.q, mode: "insensitive" } } : {}) },
+    where: { ...(f.status ? { status: f.status as Prisma.JobVacancyWhereInput["status"] } : {}), ...(f.q ? { title: { contains: f.q } } : {}) },
     orderBy: { createdAt: "desc" },
     include: {
       department: { select: { name: true } },

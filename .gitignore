@@ -51,3 +51,7 @@ storage/
 /playwright-report/
 /playwright/.cache/
 /coverage/
+
+# SQLite databases (local dev / tests)
+/prisma/*.db
+/prisma/*.db-*
