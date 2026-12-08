@@ -84,6 +84,52 @@ NODE_ENV=production PORT=3000 node .next/standalone/server.js
 
 Run it under a process manager (systemd or PM2) behind Nginx or a load balancer that terminates TLS.
 
+## 4a. Option C: Cloudflare Workers (OpenNext + Turso + R2)
+
+The app runs as a Cloudflare Worker through the [OpenNext adapter](https://opennext.js.org/cloudflare). There is no disk on Workers, so the database must be **Turso** and uploads go to an **R2 bucket**. Configuration is in [`wrangler.jsonc`](../wrangler.jsonc) and [`open-next.config.ts`](../open-next.config.ts).
+
+**Plan requirement:** use the **Workers Paid** plan. Signing in hashes the password with bcrypt (about 350 ms of CPU), well over the free plan's 10 ms per request, and the bundle is larger than the free plan's 3 MB limit.
+
+**One-time set-up**
+
+```bash
+# 1. Database (Turso): create it, then apply migrations and create the first admin from your machine.
+turso db create ttr-peoplehub
+turso db show ttr-peoplehub --url                 # libsql://…  → DATABASE_URL
+turso db tokens create ttr-peoplehub              # → DATABASE_AUTH_TOKEN
+DATABASE_URL=libsql://… DATABASE_AUTH_TOKEN=… npm run db:deploy
+DATABASE_URL=libsql://… DATABASE_AUTH_TOKEN=… DATA_ENCRYPTION_KEY=… DATA_HASH_KEY=…   BOOTSTRAP_ADMIN_EMAIL=… BOOTSTRAP_ADMIN_PASSWORD=… npm run db:bootstrap
+
+# 2. Upload storage (R2).
+npx wrangler r2 bucket create ttr-peoplehub-files
+
+# 3. Secrets (never in wrangler.jsonc). Use the same encryption and hash keys as step 1.
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put DATABASE_AUTH_TOKEN
+npx wrangler secret put DATA_ENCRYPTION_KEY
+npx wrangler secret put DATA_HASH_KEY
+npx wrangler secret put SESSION_SECRET
+```
+
+Set `APP_URL` in `wrangler.jsonc` → `vars` to the Worker's public URL (or custom domain).
+
+**Deploying**
+
+- From your machine: `npm run deploy` (builds with OpenNext, then uploads with Wrangler).
+- From Git (Workers Builds): in the Cloudflare dashboard, create a **Worker** (not a Pages project) connected to the repository, named `ttr-peoplehub` to match `wrangler.jsonc`, with build command `npx opennextjs-cloudflare build` and deploy command `npx opennextjs-cloudflare deploy`. The build needs no database or secrets.
+- Run `npm run db:deploy` against Turso **before** deploying a release that adds migrations.
+
+**How it differs from the Node.js deployments**
+
+| Concern | On Workers |
+|---|---|
+| Prisma client | The build bundles a second generated client (`generator workers`, `runtime = "cloudflare"`), because Workers can't compile WebAssembly at runtime. |
+| Database connections | One Prisma client per request (Workers forbid reusing connections across requests). |
+| Uploads | Encrypted blobs in the R2 bucket bound as `FILES`; `FILE_STORAGE_DIR` is ignored. |
+| Client IP | Taken from `CF-Connecting-IP` (set by Cloudflare); `TRUST_PROXY` is not used. |
+| Request proxy (`src/proxy.ts`) | Runs as Node.js middleware, which OpenNext marks experimental on Cloudflare. It only redirects requests without a session cookie; every page still authenticates on the server. |
+| Local Workers build | `npm run cf:build` creates symlinks; on Windows it needs Developer Mode or WSL. |
+
 ## 5. First-time set-up after deployment
 
 1. Sign in as the bootstrap Super Admin and change the password (forced).

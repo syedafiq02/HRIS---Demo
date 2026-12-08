@@ -84,6 +84,8 @@ Everything in it is fictional: the people, IC numbers (`YYMMDD-99-NNNN`), bank a
 | `npm run dev` | Development server |
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` / `npm run typecheck` | ESLint and `tsc --noEmit` |
+| `npm run cf:build` / `npm run cf:preview` | Build for Cloudflare Workers (OpenNext); preview it locally with Wrangler |
+| `npm run deploy` | Build and deploy to Cloudflare Workers |
 | `npm run db:migrate` | Create and apply a migration (development) |
 | `npm run db:deploy` | Apply migrations to the database in `DATABASE_URL` (local file or Turso) |
 | `npm run db:seed` | Reset and load demo data (non-production only; `-- --force` if non-demo users exist) |
@@ -111,6 +113,8 @@ cp .env.example .env               # set real secrets, APP_URL, BOOTSTRAP_ADMIN_
 docker compose run --rm migrate    # migrations + reference data + first Super Admin
 docker compose up -d app
 ```
+
+**Cloudflare Workers:** `npm run deploy` builds with OpenNext and deploys with Wrangler. It needs a Turso database, an R2 bucket and Workers secrets; see [Option C in the deployment guide](docs/DEPLOYMENT_GUIDE.md#4a-option-c-cloudflare-workers-opennext--turso--r2).
 
 Production checklist (full detail in [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)):
 

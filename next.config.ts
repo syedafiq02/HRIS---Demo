@@ -7,6 +7,12 @@ import type { NextConfig } from "next";
  * per-user and contains confidential data, so pages render dynamically per
  * request and no session-derived data is cached on the server.
  */
+/**
+ * Set by open-next.config.ts when building for Cloudflare Workers. That build uses the
+ * Workers variant of the generated Prisma client (prisma/schema.prisma, generator "workers").
+ */
+const forWorkers = process.env.HURIS_BUILD_TARGET === "workers";
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -48,6 +54,7 @@ const nextConfig: NextConfig = {
     },
   },
   turbopack: {
+    resolveAlias: forWorkers ? { "@/generated/prisma/client": "./src/generated/prisma-workers/client.ts" } : {},
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

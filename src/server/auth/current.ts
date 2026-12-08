@@ -5,6 +5,7 @@ import { forbidden, redirect } from "next/navigation";
 import { can, canAny, loadAuthContext, type AuthContext } from "./context";
 import type { Permission } from "./permissions";
 import { validateSession } from "./sessions";
+import { onWorkers } from "@/lib/db";
 
 export const SESSION_COOKIE = "ph_session";
 
@@ -33,6 +34,9 @@ export async function readSessionToken(): Promise<string | undefined> {
 
 export async function requestMeta() {
   const h = await headers();
+  // On Cloudflare Workers the edge sets CF-Connecting-IP itself (a client can't forge it,
+  // whereas Cloudflare appends to a client-sent X-Forwarded-For).
+  if (onWorkers) return { ip: h.get("cf-connecting-ip") ?? "direct", userAgent: h.get("user-agent")?.slice(0, 300) ?? null };
   // Forwarding headers are client-controlled unless a trusted reverse proxy overwrites them.
   // Only honour them when TRUST_PROXY=true (set this only behind your own proxy/load balancer).
   const trust = process.env.TRUST_PROXY === "true";

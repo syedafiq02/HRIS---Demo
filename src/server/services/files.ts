@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { db, type DbOrTx } from "@/lib/db";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { db, onWorkers, type DbOrTx } from "@/lib/db";
 import { decryptBuffer, encryptBuffer, sha256 } from "@/lib/crypto";
 import { DomainError, NotFoundError } from "@/lib/errors";
 
@@ -33,6 +34,40 @@ function storageRoot() {
   return path.resolve(/*turbopackIgnore: true*/ process.env.FILE_STORAGE_DIR ?? "./storage/uploads");
 }
 
+/** Minimal shape of the R2 bucket binding (see wrangler.jsonc, binding "FILES"). */
+interface R2Bucket {
+  put(key: string, value: Uint8Array): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
+/**
+ * Where encrypted blobs live: a Cloudflare R2 bucket on Workers (no persistent disk),
+ * otherwise FILE_STORAGE_DIR on the local file system. Keys are the same in both.
+ */
+const blobStore = {
+  bucket(): R2Bucket {
+    const bucket = (getCloudflareContext().env as { FILES?: R2Bucket }).FILES;
+    if (!bucket) throw new Error("R2 bucket binding FILES is not configured (wrangler.jsonc).");
+    return bucket;
+  },
+  async put(key: string, bytes: Buffer) {
+    if (onWorkers) return void (await this.bucket().put(key, bytes));
+    const full = path.join(storageRoot(), key);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, bytes, { mode: 0o600 });
+  },
+  async get(key: string): Promise<Buffer> {
+    if (onWorkers) {
+      const obj = await this.bucket().get(key);
+      if (!obj) throw new NotFoundError("File");
+      return Buffer.from(await obj.arrayBuffer());
+    }
+    const full = path.join(storageRoot(), key);
+    if (!full.startsWith(storageRoot())) throw new NotFoundError("File");
+    return readFile(full);
+  },
+};
+
 export function sanitizeFileName(name: string) {
   const base = path.basename(name).replace(/[^\w.\- ()]/g, "_").slice(0, 120);
   return base || "file";
@@ -53,9 +88,7 @@ export async function storeFile(
 
   const now = new Date();
   const key = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.bin`;
-  const full = path.join(storageRoot(), key);
-  await mkdir(path.dirname(full), { recursive: true });
-  await writeFile(full, encryptBuffer(file.bytes), { mode: 0o600 });
+  await blobStore.put(key, encryptBuffer(file.bytes));
 
   const rec = await client.fileMetadata.create({
     data: {
@@ -76,9 +109,7 @@ export async function storeFile(
 export async function readStoredFile(fileId: string) {
   const rec = await db.fileMetadata.findFirst({ where: { id: fileId, deletedAt: null } });
   if (!rec) throw new NotFoundError("File");
-  const full = path.join(storageRoot(), rec.storageKey);
-  if (!full.startsWith(storageRoot())) throw new NotFoundError("File");
-  const raw = await readFile(full);
+  const raw = await blobStore.get(rec.storageKey);
   const bytes = rec.encrypted ? decryptBuffer(raw) : raw;
   return { meta: rec, bytes };
 }

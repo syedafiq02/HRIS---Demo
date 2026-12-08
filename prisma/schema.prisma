@@ -12,6 +12,14 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+// Same client for Cloudflare Workers, which can't compile WebAssembly at runtime.
+// The Workers build (open-next.config.ts) aliases @/generated/prisma/client to it.
+generator workers {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-workers"
+  runtime  = "cloudflare"
+}
+
 datasource db {
   provider = "sqlite"
 }
