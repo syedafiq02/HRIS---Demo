@@ -1,0 +1,57 @@
+# TTR PeopleHub — local / single-server deployment.
+#
+#   cp .env.example .env        # fill in the secrets (see DEPLOYMENT_GUIDE.md)
+#   docker compose up -d db
+#   docker compose run --rm migrate          # migrations + reference data + first admin
+#   docker compose up -d app
+#
+# Demo data (non-production only):
+#   docker compose run --rm -e NODE_ENV=development migrate sh -c "npx prisma migrate deploy && npx tsx prisma/seed.ts"
+#   and set ENABLE_DEMO_ACCOUNTS=true with NODE_ENV=development for the app.
+
+name: ttr-peoplehub
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: peoplehub
+      POSTGRES_USER: peoplehub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peoplehub -d peoplehub"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published to the host by default. Uncomment for local tools only:
+    # ports: ["127.0.0.1:5432:5432"]
+
+  migrate:
+    build: { context: ., target: tools }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://peoplehub:${POSTGRES_PASSWORD}@db:5432/peoplehub?schema=public
+    depends_on:
+      db: { condition: service_healthy }
+    profiles: ["tools"]
+
+  app:
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://peoplehub:${POSTGRES_PASSWORD}@db:5432/peoplehub?schema=public
+      FILE_STORAGE_DIR: /app/storage/uploads
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/storage/uploads
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  uploads:

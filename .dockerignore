@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.local
+.env
+.env.*
+!.env.example
+storage
+src/generated
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+npm-debug.log*
+.vscode
+.idea

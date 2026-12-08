@@ -1,0 +1,11 @@
+import { db } from "@/lib/db";
+
+/** Liveness/readiness probe for containers and load balancers. Reveals no internals. */
+export async function GET() {
+  try {
+    await db.$queryRaw`SELECT 1`;
+    return Response.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ status: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+}
